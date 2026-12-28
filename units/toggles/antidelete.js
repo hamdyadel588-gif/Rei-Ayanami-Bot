@@ -73,25 +73,48 @@ export async function handleAntiDelete(kernel, raw, sock) {
 
   const lang = i18n ? i18n.resolveLanguage({ chat: chatData }) : 'ar'
   const deleterJid = normalizeJid(raw.key?.participant || raw.participant || cached.sender)
+  const deleterAlt = normalizeJid(raw.key?.participantAlt || raw.participantAlt || '')
   const senderJid = cached.sender
   const deleterTag = `@${extractNumber(deleterJid)}`
   const senderTag = `@${extractNumber(senderJid)}`
 
-  const groupMeta = kernel.caches?.groups?.get(chat)
+  let groupMeta = kernel.caches?.groups?.get(chat)
+  if (!Array.isArray(groupMeta?.participants)) {
+    const fresh = await sock.groupMetadata(chat).catch(() => null)
+    if (fresh) {
+      groupMeta = { ...(groupMeta || {}), ...fresh }
+      kernel.caches?.groups?.set(chat, groupMeta)
+    }
+  }
+
+  const toIds = (jid) => {
+    const norm = normalizeJid(jid)
+    const num = extractNumber(norm)
+    return [norm, num].filter(Boolean)
+  }
+
+  const deleterIds = new Set(
+    [deleterJid, deleterAlt, cached.sender].filter(Boolean).flatMap(toIds)
+  )
+
+  const isAdminFlag = (p) =>
+    p?.admin === 'admin' || p?.admin === 'superadmin' || p?.admin === true ||
+    p?.isAdmin === true || p?.isSuperAdmin === true
+
+  const participantIds = (p) =>
+    [p?.id, p?.jid, p?.lid, p?.phoneNumber, p?.participant].filter(Boolean).flatMap(toIds)
+
+  const participants = Array.isArray(groupMeta?.participants) ? groupMeta.participants : []
 
   // لو اللي حذف مشرف أو سوبر أدمن: مفيش أي إشعار ولا forward (لا في الجروب ولا في الخاص)
-  const deleterIsAdmin = (() => {
-    const participants = groupMeta?.participants
-    if (!Array.isArray(participants)) return false
-    const deleterNumber = extractNumber(deleterJid)
-    return participants.some((p) => {
-      const ids = [p?.id, p?.jid, p?.lid].filter(Boolean).map(normalizeJid)
-      if (!ids.length) return false
-      const same = ids.includes(deleterJid) ||
-        (Boolean(deleterNumber) && ids.some((id) => extractNumber(id) === deleterNumber))
-      return same && (p?.admin === 'admin' || p?.admin === 'superadmin')
-    })
-  })()
+  const deleterIsAdmin = participants.some(
+    (p) => isAdminFlag(p) && participantIds(p).some((id) => deleterIds.has(id))
+  )
+
+  console.log(
+    `[antidelete] chat=${chat} deleter=${deleterJid} alt=${deleterAlt} sender=${senderJid} participants=${participants.length} admin=${deleterIsAdmin}`
+  )
+
   if (deleterIsAdmin) return true
 
   const groupName = groupMeta?.subject || chat.split('@')[0]
