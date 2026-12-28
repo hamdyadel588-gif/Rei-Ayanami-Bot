@@ -34,6 +34,9 @@ RUN node -e "const fs=require('fs');const p='units/toggles/antidelete.js';const 
 # The reveal itself still bails outside groups; drop that guard so deleted DMs are handled too.
 # Fails loudly unless that exact line occurs once.
 RUN node -e "const fs=require('fs');const p='units/toggles/antidelete.js';const f=\"  if (!chat || !chat.endsWith('@g.us')) return true\", t='  if (!chat) return true';let s=fs.readFileSync(p,'utf8');const n=s.split(f).length-1;if(n!==1){console.error('[gpatch] FAILED: expected exactly 1 occurrence of '+JSON.stringify(f)+' in '+p+', found '+n);process.exit(1)}fs.writeFileSync(p,s.split(f).join(t));console.log('[gpatch] antidelete works outside groups')"
+# In a private chat the dispatcher passes no chatData, so the toggle uses the chat's own record
+# (handleAntiDelete reads the same one). Fails loudly unless both lines occur exactly once.
+RUN node -e "const fs=require('fs');const p='units/toggles/antidelete.js';const edits=[[\"    const arg = String(ctx.args[0] || '').toLowerCase()\n    let next = !ctx.chatData.antidelete\",\"    const chatStore = ctx.chatData || ctx.db.getChat(ctx.chat)\n    const arg = String(ctx.args[0] || '').toLowerCase()\n    let next = !chatStore.antidelete\"],[\"    ctx.chatData.antidelete = next\",\"    chatStore.antidelete = next\"]];let s=fs.readFileSync(p,'utf8');for(const [f,t] of edits){if(s.split(f).length!==2){console.error('[spatch] FAILED: pattern not found exactly once: '+JSON.stringify(f));process.exit(1)}s=s.replace(f,t)}fs.writeFileSync(p,s);console.log('[spatch] antidelete toggle works in private chats')"
 
 # Log every message that reaches the dispatcher, main unit included (his patch only logs [SUB-DBG] on sub-units).
 # Fails loudly if the anchor line is missing or the [IN] log is already there.
