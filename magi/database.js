@@ -125,6 +125,8 @@ function defaultChat() {
     demoteText: '',
     antilink: false,
     adminOnly: false,
+    antidelete: true,
+    antibadwords: true,
     autoRespond: true,
     games: true,
     muted: [],
