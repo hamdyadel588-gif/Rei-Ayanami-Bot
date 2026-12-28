@@ -31,6 +31,9 @@ RUN node -e 'const fs=require("fs");const p="units/owner/extractor.js";let s=fs.
 # access.scope === 'group' to group chats). Only the unit's access scope changes; category stays 'group'.
 # Fails loudly unless that exact line occurs once.
 RUN node -e "const fs=require('fs');const p='units/toggles/antidelete.js';const f=\"scope: 'group',\", t=\"scope: 'all',\";let s=fs.readFileSync(p,'utf8');const n=s.split(f).length-1;if(n!==1){console.error('[apatch] FAILED: expected exactly 1 occurrence of '+JSON.stringify(f)+' in '+p+', found '+n);process.exit(1)}fs.writeFileSync(p,s.split(f).join(t));console.log('[apatch] antidelete scope -> all')"
+# The reveal itself still bails outside groups; drop that guard so deleted DMs are handled too.
+# Fails loudly unless that exact line occurs once.
+RUN node -e "const fs=require('fs');const p='units/toggles/antidelete.js';const f=\"  if (!chat || !chat.endsWith('@g.us')) return true\", t='  if (!chat) return true';let s=fs.readFileSync(p,'utf8');const n=s.split(f).length-1;if(n!==1){console.error('[gpatch] FAILED: expected exactly 1 occurrence of '+JSON.stringify(f)+' in '+p+', found '+n);process.exit(1)}fs.writeFileSync(p,s.split(f).join(t));console.log('[gpatch] antidelete works outside groups')"
 
 # Log every message that reaches the dispatcher, main unit included (his patch only logs [SUB-DBG] on sub-units).
 # Fails loudly if the anchor line is missing or the [IN] log is already there.
