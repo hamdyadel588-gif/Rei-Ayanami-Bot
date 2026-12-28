@@ -20,6 +20,7 @@ RUN node /app/patch.mjs
 RUN git clone https://github.com/youssf354/Rei-Ayanami-Bot.git /tmp/up \
  && git -C /tmp/up checkout 0394a7921b4802c602334474ce476d4c72ad3eb1 \
  && cp /tmp/up/units/toggles/antidelete.js /app/units/toggles/antidelete.js \
+ && cp /tmp/up/units/owner/extractor.js /app/units/owner/extractor.js \
  && rm -rf /tmp/up
 
 RUN node -e "const fs=require('fs');let c=fs.readFileSync('config.js','utf8');c=c.replace(/owners:\s*\[[^\]]*\]/,\"owners: [\n    '201550516091',\n    '201104204719',\n    '380960441056'\n  ]\");fs.writeFileSync('config.js',c);console.log('[extra] owners -> '+c.match(/owners:\s*\[[^\]]*\]/)[0].replace(/\s+/g,' '))"
