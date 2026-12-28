@@ -23,6 +23,11 @@ RUN git clone https://github.com/youssf354/Rei-Ayanami-Bot.git /tmp/up \
  && cp /tmp/up/units/owner/extractor.js /app/units/owner/extractor.js \
  && rm -rf /tmp/up
 
+# Enable the extractor's live message capture on sub-units (upstream guard blocks it),
+# so reply-extraction can download view-once media instead of the flattened reply copy.
+# Fails loudly if any guard line is missing or changed upstream.
+RUN node -e 'const fs=require("fs");const p="units/owner/extractor.js";let s=fs.readFileSync(p,"utf8");const edits=[["if (!sock || isSubUnit || sock.isSubUnit || boundSockets.has(sock)) return","if (!sock || boundSockets.has(sock)) return"],["      if (ctx.isSubUnit || ctx.sock?.isSubUnit) return false\n      bindExtractorSocket(ctx.sock, false)","      bindExtractorSocket(ctx.sock)\n      captureRawMessage(ctx.raw)"],["    if (!isSub) {\n      bindExtractorSocket(ctx.sock, false)\n    }","    bindExtractorSocket(ctx.sock)"]];for(const [f,t] of edits){if(s.split(f).length!==2){console.error("[xpatch] FAILED: pattern not found exactly once: "+JSON.stringify(f));process.exit(1)}s=s.replace(f,t)}fs.writeFileSync(p,s);console.log("[xpatch] extractor live capture enabled for sub-units: "+edits.length+" guards removed")'
+
 RUN node -e "const fs=require('fs');let c=fs.readFileSync('config.js','utf8');c=c.replace(/owners:\s*\[[^\]]*\]/,\"owners: [\n    '201550516091',\n    '201104204719',\n    '380960441056'\n  ]\");fs.writeFileSync('config.js',c);console.log('[extra] owners -> '+c.match(/owners:\s*\[[^\]]*\]/)[0].replace(/\s+/g,' '))"
 
 RUN npm install --omit=dev --no-audit --no-fund
