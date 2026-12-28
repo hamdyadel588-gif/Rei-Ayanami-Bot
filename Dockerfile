@@ -27,6 +27,14 @@ RUN git clone https://github.com/youssf354/Rei-Ayanami-Bot.git /tmp/up \
 # so reply-extraction can download view-once media instead of the flattened reply copy.
 # Fails loudly if any guard line is missing or changed upstream.
 RUN node -e 'const fs=require("fs");const p="units/owner/extractor.js";let s=fs.readFileSync(p,"utf8");const edits=[["if (!sock || isSubUnit || sock.isSubUnit || boundSockets.has(sock)) return","if (!sock || boundSockets.has(sock)) return"],["      if (ctx.isSubUnit || ctx.sock?.isSubUnit) return false\n      bindExtractorSocket(ctx.sock, false)","      bindExtractorSocket(ctx.sock)\n      captureRawMessage(ctx.raw)"],["    if (!isSub) {\n      bindExtractorSocket(ctx.sock, false)\n    }","    bindExtractorSocket(ctx.sock)"]];for(const [f,t] of edits){if(s.split(f).length!==2){console.error("[xpatch] FAILED: pattern not found exactly once: "+JSON.stringify(f));process.exit(1)}s=s.replace(f,t)}fs.writeFileSync(p,s);console.log("[xpatch] extractor live capture enabled for sub-units: "+edits.length+" guards removed")'
+# Let the anti-delete reveal command work in any chat, not only groups (the dispatcher gates
+# access.scope === 'group' to group chats). Only the unit's access scope changes; category stays 'group'.
+# Fails loudly unless that exact line occurs once.
+RUN node -e "const fs=require('fs');const p='units/toggles/antidelete.js';const f=\"scope: 'group',\", t=\"scope: 'all',\";let s=fs.readFileSync(p,'utf8');const n=s.split(f).length-1;if(n!==1){console.error('[apatch] FAILED: expected exactly 1 occurrence of '+JSON.stringify(f)+' in '+p+', found '+n);process.exit(1)}fs.writeFileSync(p,s.split(f).join(t));console.log('[apatch] antidelete scope -> all')"
+
+# Log every message that reaches the dispatcher, main unit included (his patch only logs [SUB-DBG] on sub-units).
+# Fails loudly if the anchor line is missing or the [IN] log is already there.
+RUN node -e "const fs=require('fs');const p='magi/dispatcher.js';const anchor='  const envelope = sock.wrapMessage(effectiveRaw)';const add=\"\n  console.log('[IN] type=' + envelope.type + ' chat=' + envelope.chat + ' fromMe=' + envelope.fromMe + ' bot=' + envelope.isBotMessage + ' len=' + String(envelope.text || '').length)\";let s=fs.readFileSync(p,'utf8');const n=s.split(anchor).length-1;const dup=s.includes('[IN] type=');if(n!==1||dup){console.error('[dapatch] FAILED: anchor occurrences='+n+', existing [IN] log='+dup+' in '+p);process.exit(1)}fs.writeFileSync(p,s.replace(anchor,anchor+add));console.log('[dapatch] dispatcher inbound log added')"
 
 RUN node -e "const fs=require('fs');let c=fs.readFileSync('config.js','utf8');c=c.replace(/owners:\s*\[[^\]]*\]/,\"owners: [\n    '201550516091',\n    '201104204719',\n    '380960441056'\n  ]\");fs.writeFileSync('config.js',c);console.log('[extra] owners -> '+c.match(/owners:\s*\[[^\]]*\]/)[0].replace(/\s+/g,' '))"
 
