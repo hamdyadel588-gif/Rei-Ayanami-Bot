@@ -10,8 +10,15 @@ RUN git clone https://github.com/youssf354/Rei-Ayanami-Bot.git . \
  && git checkout 0394a7921b4802c602334474ce476d4c72ad3eb1 \
  && rm -rf .git
 
-COPY patch.mjs /app/patch.mjs
+RUN git clone --depth 1 https://github.com/hamdyadel07/rei-ayanami-deploy /tmp/dep \
+ && cp -r /tmp/dep/profile /app/profile \
+ && cp /tmp/dep/welcome_natasha.png /app/image/welcome_natasha.png \
+ && cp /tmp/dep/patch.mjs /app/patch.mjs \
+ && rm -rf /tmp/dep
+
 RUN node /app/patch.mjs
+
+RUN node -e "const fs=require('fs');let c=fs.readFileSync('config.js','utf8');c=c.replace(/owners:\s*\[[^\]]*\]/,\"owners: [\n    '201550516091',\n    '201104204719',\n    '380960441056'\n  ]\");fs.writeFileSync('config.js',c);console.log('[extra] owners -> '+c.match(/owners:\s*\[[^\]]*\]/)[0].replace(/\s+/g,' '))"
 
 RUN npm install --omit=dev --no-audit --no-fund
 
