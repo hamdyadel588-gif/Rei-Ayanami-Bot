@@ -78,6 +78,22 @@ export async function handleAntiDelete(kernel, raw, sock) {
   const senderTag = `@${extractNumber(senderJid)}`
 
   const groupMeta = kernel.caches?.groups?.get(chat)
+
+  // لو اللي حذف مشرف أو سوبر أدمن: مفيش أي إشعار ولا forward (لا في الجروب ولا في الخاص)
+  const deleterIsAdmin = (() => {
+    const participants = groupMeta?.participants
+    if (!Array.isArray(participants)) return false
+    const deleterNumber = extractNumber(deleterJid)
+    return participants.some((p) => {
+      const ids = [p?.id, p?.jid, p?.lid].filter(Boolean).map(normalizeJid)
+      if (!ids.length) return false
+      const same = ids.includes(deleterJid) ||
+        (Boolean(deleterNumber) && ids.some((id) => extractNumber(id) === deleterNumber))
+      return same && (p?.admin === 'admin' || p?.admin === 'superadmin')
+    })
+  })()
+  if (deleterIsAdmin) return true
+
   const groupName = groupMeta?.subject || chat.split('@')[0]
   const timeStr = new Date().toLocaleTimeString('en-GB', { hour12: false })
 
