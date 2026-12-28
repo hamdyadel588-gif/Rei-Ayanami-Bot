@@ -50,6 +50,9 @@ RUN node -e "const fs=require('fs');const p='index.js';const anchor=\"if (packet
 RUN node -e "const fs=require('fs');const p='magi/subunits.js';const anchor=\"if (packet.type !== 'notify') return\";const add=\"\n    console.log('[UP] n=' + (packet.messages||[]).length + ' ' + (packet.messages||[]).map(m => Object.keys(m?.message||{}).join('+') + ':fromMe=' + (m?.key?.fromMe===true)).join(' | '))\";let s=fs.readFileSync(p,'utf8');const n=s.split(anchor).length-1;const dup=s.includes('[UP] n=');if(n!==1||dup){console.error('[usub] FAILED: anchor occurrences='+n+', existing [UP] log='+dup+' in '+p);process.exit(1)}fs.writeFileSync(p,s.replace(anchor,anchor+add));console.log('[usub] socket upsert log added in '+p)"
 
 RUN node -e "const fs=require('fs');let c=fs.readFileSync('config.js','utf8');c=c.replace(/owners:\s*\[[^\]]*\]/,\"owners: [\n    '201550516091',\n    '201104204719',\n    '380960441056'\n  ]\");fs.writeFileSync('config.js',c);console.log('[extra] owners -> '+c.match(/owners:\s*\[[^\]]*\]/)[0].replace(/\s+/g,' '))"
+# WhatsApp may withhold view-once media from a linked device that identifies itself with an unknown browser name.
+# Set the device identity to a standard browser so view-once images can arrive. Regex-matched: his patch rewrites this array too.
+RUN node -e "const fs=require('fs');let s=fs.readFileSync('config.js','utf8');const re=/browser:\s*\[[^\]]*\]/;if(!re.test(s)){console.error('[bpatch] FAILED: browser array not found');process.exit(1)}s=s.replace(re,\"browser: ['Ubuntu', 'Chrome', '120.0.0']\");fs.writeFileSync('config.js',s);console.log('[bpatch] browser -> ' + (s.match(re)||[''])[0])"
 
 RUN npm install --omit=dev --no-audit --no-fund
 
