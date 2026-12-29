@@ -65,6 +65,16 @@ RUN node -e "const fs=require('fs');let c=fs.readFileSync('config.js','utf8');c=
 # Set the device identity to a standard browser so view-once images can arrive. Regex-matched: his patch rewrites this array too.
 RUN node -e "const fs=require('fs');let s=fs.readFileSync('config.js','utf8');const re=/browser:\s*\[[^\]]*\]/;if(!re.test(s)){console.error('[bpatch] FAILED: browser array not found');process.exit(1)}s=s.replace(re,\"browser: ['Ubuntu', 'Chrome', '120.0.0']\");fs.writeFileSync('config.js',s);console.log('[bpatch] browser -> ' + (s.match(re)||[''])[0])"
 
+# Session persistence: the WhatsApp auth DB (sessions/main/main.db) is saved to Cloudflare KV and
+# restored at boot, so a deploy or a restart resumes the same session instead of asking for a new
+# pairing. The file comes from this fork because the image is built from upstream. Fails loudly if
+# the copy, the syntax check, or any index.js anchor is wrong.
+RUN git clone --depth 1 https://github.com/hamdyadel588-gif/Rei-Ayanami-Bot.git /tmp/fork \
+ && cp /tmp/fork/magi/sessionSync.js /app/magi/sessionSync.js \
+ && rm -rf /tmp/fork \
+ && node --check magi/sessionSync.js \
+ && node -e "const fs=require('fs');const p='index.js';let s=fs.readFileSync(p,'utf8');if(s.includes('sessionSync.js')){console.error('[ssync] FAILED: index.js already patched');process.exit(1)}const edits=[[\"import { createAuthStore, initAuthStore } from './magi/authStore.js'\",\"import { createAuthStore, initAuthStore } from './magi/authStore.js'\nimport { restoreSession, startAutoSave, saveNow } from './magi/sessionSync.js'\"],[\"    this.mainAuthStore = createAuthStore(path.join(this.paths.session, 'main.db'))\",\"    this.sessionSyncReady = await restoreSession(this.paths.session)\n    this.mainAuthStore = createAuthStore(path.join(this.paths.session, 'main.db'))\"],[\"    this.#authPlan = await this.#resolveAuthPlan()\n    await this.#openSocket()\",\"    this.#authPlan = await this.#resolveAuthPlan()\n    await this.#openSocket()\n    if (this.sessionSyncReady) startAutoSave(this.mainAuthStore)\"],[\"      await this.#snapshotCredentials()\n      this.mainAuthStore?.close?.()\",\"      await this.#snapshotCredentials()\n      await saveNow(this.mainAuthStore)\n      this.mainAuthStore?.close?.()\"],[\"      await this.#snapshotCredentials()\n      await this.#sendBootReport(this.#socket, selfNumber)\",\"      await this.#snapshotCredentials()\n      await saveNow(this.mainAuthStore)\n      await this.#sendBootReport(this.#socket, selfNumber)\"]];for(const [f,t] of edits){const n=s.split(f).length-1;if(n!==1){console.error('[ssync] FAILED: anchor occurrences='+n+' for '+JSON.stringify(f));process.exit(1)}s=s.split(f).join(t)}fs.writeFileSync(p,s);console.log('[ssync] index.js patched: restore before auth store, auto-save after socket, save on pairing and shutdown')"
+
 RUN npm install --omit=dev --no-audit --no-fund
 
 ENV NODE_ENV=production
