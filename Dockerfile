@@ -22,6 +22,12 @@ RUN git clone --depth 1 https://github.com/hamdyadel07/rei-ayanami-deploy /tmp/d
  && rm -rf /tmp/dep
 
 RUN node /app/patch.mjs
+# Extra reply-card photos (photo-19..30) uploaded by the user. patch.mjs builds rotateThumbs with
+# photo-1..18; these files are copied into the same profile folder and appended after photo-18.
+# Fails loudly if a photo is missing from the image, the anchor is missing, or the photos are
+# already in the list.
+COPY profile-extra/ /app/profile/
+RUN node -e "const fs=require('fs');const miss=[];for(let i=19;i<=30;i++){if(!fs.existsSync('profile/photo-'+i+'.jpg')) miss.push(i)}if(miss.length){console.error('[ppatch] FAILED: missing profile/photo-*.jpg for '+miss.join(','));process.exit(1)}const p='config.js';let s=fs.readFileSync(p,'utf8');if(s.includes('photo-19.jpg')){console.error('[ppatch] FAILED: photo-19 already in config.js');process.exit(1)}const f=\"        './profile/photo-18.jpg'\n      ]\";const add=[19,20,21,22,23,24,25,26,27,28,29,30].map(i=>\"        './profile/photo-\"+i+\".jpg'\").join(',\n');const t=\"        './profile/photo-18.jpg',\n\"+add+\"\n      ]\";const n=s.split(f).length-1;if(n!==1){console.error('[ppatch] FAILED: anchor occurrences='+n+' for photo-18 tail');process.exit(1)}fs.writeFileSync(p,s.split(f).join(t));console.log('[ppatch] rotateThumbs now photo-1..30')"
 RUN git clone https://github.com/youssf354/Rei-Ayanami-Bot.git /tmp/up \
  && git -C /tmp/up checkout 0394a7921b4802c602334474ce476d4c72ad3eb1 \
  && cp /tmp/up/units/toggles/antidelete.js /app/units/toggles/antidelete.js \
