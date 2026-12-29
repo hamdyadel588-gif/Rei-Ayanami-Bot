@@ -48,19 +48,39 @@ function isSqlite(buffer) {
 // A database file exists as soon as the auth store creates it, before anyone pairs. Saving or
 // restoring one of those would make the next boot think it has a session, so only a database
 // that actually holds the main creds counts.
+// A creds row appears as soon as the socket opens, before anyone pairs, so the row alone proves
+// nothing. Only creds that carry a linked account count.
+function credsRegistered(raw) {
+  try {
+    const creds = JSON.parse(String(raw))
+    return Boolean(creds && (creds.me || creds.registered === true))
+  } catch {
+    return false
+  }
+}
+
 function hasPairing(filePath) {
   try {
     const { DatabaseSync } = require('node:sqlite')
     const db = new DatabaseSync(filePath, { readOnly: true })
     try {
-      const row = db.prepare("SELECT 1 AS ok FROM auth_sessions WHERE key_id = 'creds' LIMIT 1").get()
-      return Boolean(row)
+      const row = db.prepare("SELECT value FROM auth_sessions WHERE key_id = 'creds' LIMIT 1").get()
+      return Boolean(row && credsRegistered(row.value))
     } finally {
       db.close()
     }
   } catch (err) {
-    log('pairing check skipped: ' + (err?.message || err))
-    return true
+    log('pairing check failed (' + (err?.message || err) + '), treating the copy as unpaired')
+    return false
+  }
+}
+
+function storeHasPairing(store) {
+  try {
+    const row = store.db.prepare("SELECT value FROM auth_sessions WHERE session_id = 'main' AND key_id = 'creds' LIMIT 1").get()
+    return Boolean(row && credsRegistered(row.value))
+  } catch {
+    return false
   }
 }
 
@@ -130,7 +150,7 @@ async function upload(store, reason) {
       return false
     }
 
-    if (typeof store.hasAuthSession === 'function' && !store.hasAuthSession('main')) {
+    if (!storeHasPairing(store)) {
       log('skipped: the main session is not paired yet, nothing to save')
       return false
     }
