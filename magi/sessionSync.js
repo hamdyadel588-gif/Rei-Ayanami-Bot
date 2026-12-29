@@ -205,6 +205,31 @@ export async function saveNow(store) {
   return upload(target, 'now')
 }
 
+// Drop the saved copy: a session WhatsApp has rejected must never come back on the next boot.
+export async function clearRemote() {
+  const config = readConfig()
+  if (config.error) {
+    log('skipped: ' + config.error)
+    return false
+  }
+  try {
+    const response = await fetch(valueUrl(config), {
+      method: 'DELETE',
+      headers: { Authorization: 'Bearer ' + config.token }
+    })
+    if (!response.ok && response.status !== 404) {
+      log('skipped: KV DELETE failed HTTP ' + response.status)
+      return false
+    }
+    lastSignature = ''
+    log('cleared remote copy after logout')
+    return true
+  } catch (err) {
+    log('skipped: clear failed: ' + (err?.message || err))
+    return false
+  }
+}
+
 export function startAutoSave(store) {
   if (timer) return
   if (!store?.dbPath) {
@@ -234,4 +259,4 @@ export function startAutoSave(store) {
     Math.round(MIN_UPLOAD_INTERVAL_MS / 60000) + ' min -> ' + KV_KEY)
 }
 
-export default { restoreSession, startAutoSave, saveNow }
+export default { restoreSession, startAutoSave, saveNow, clearRemote }
