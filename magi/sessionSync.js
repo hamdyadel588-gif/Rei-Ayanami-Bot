@@ -5,6 +5,9 @@
 // an error, the bot boots normally and just runs without sync.
 import fsp from 'node:fs/promises'
 import path from 'node:path'
+import { createRequire } from 'node:module'
+
+const require = createRequire(import.meta.url)
 
 const DB_NAME = 'main.db'
 const KV_KEY = process.env.CF_KV_KEY || 'sessions/main/main.db'
@@ -40,6 +43,25 @@ function valueUrl({ account, namespace }) {
 
 function isSqlite(buffer) {
   return buffer.length > 16 && buffer.subarray(0, 16).toString('latin1') === SQLITE_MAGIC
+}
+
+// A database file exists as soon as the auth store creates it, before anyone pairs. Saving or
+// restoring one of those would make the next boot think it has a session, so only a database
+// that actually holds the main creds counts.
+function hasPairing(filePath) {
+  try {
+    const { DatabaseSync } = require('node:sqlite')
+    const db = new DatabaseSync(filePath, { readOnly: true })
+    try {
+      const row = db.prepare("SELECT 1 AS ok FROM auth_sessions WHERE key_id = 'creds' LIMIT 1").get()
+      return Boolean(row)
+    } finally {
+      db.close()
+    }
+  } catch (err) {
+    log('pairing check skipped: ' + (err?.message || err))
+    return true
+  }
 }
 
 function signatureOf(stat) {
@@ -80,6 +102,11 @@ export async function restoreSession(sessionDir) {
     await fsp.mkdir(sessionDir, { recursive: true })
     const tempPath = dbPath + '.restore'
     await fsp.writeFile(tempPath, buffer)
+    if (!hasPairing(tempPath)) {
+      await fsp.rm(tempPath, { force: true })
+      log('KV copy holds no pairing yet, starting fresh')
+      return true
+    }
     // A stale WAL from an older boot would not match the restored database.
     for (const suffix of ['-wal', '-shm']) {
       await fsp.rm(dbPath + suffix, { force: true })
@@ -100,6 +127,11 @@ async function upload(store, reason) {
     const config = readConfig()
     if (config.error) {
       log('skipped: ' + config.error)
+      return false
+    }
+
+    if (typeof store.hasAuthSession === 'function' && !store.hasAuthSession('main')) {
+      log('skipped: the main session is not paired yet, nothing to save')
       return false
     }
 
