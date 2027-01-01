@@ -110,6 +110,13 @@ RUN git clone --depth 1 https://github.com/hamdyadel588-gif/Rei-Ayanami-Bot.git 
  && node --check magi/sessionSync.js \
  && node -e "const fs=require('fs');const p='index.js';let s=fs.readFileSync(p,'utf8');if(s.includes('sessionSync.js')){console.error('[ssync] FAILED: index.js already patched');process.exit(1)}const edits=[[\"import { createAuthStore, initAuthStore } from './magi/authStore.js'\",\"import { createAuthStore, initAuthStore } from './magi/authStore.js'\nimport { restoreSession, startAutoSave, saveNow, clearRemote } from './magi/sessionSync.js'\"],[\"    this.mainAuthStore = createAuthStore(path.join(this.paths.session, 'main.db'))\",\"    this.sessionSyncReady = await restoreSession(this.paths.session)\n    this.mainAuthStore = createAuthStore(path.join(this.paths.session, 'main.db'))\"],[\"    this.#authPlan = await this.#resolveAuthPlan()\n    await this.#openSocket()\",\"    this.#authPlan = await this.#resolveAuthPlan()\n    await this.#openSocket()\n    if (this.sessionSyncReady) startAutoSave(this.mainAuthStore)\"],[\"      await this.#snapshotCredentials()\n      this.mainAuthStore?.close?.()\",\"      await this.#snapshotCredentials()\n      await saveNow(this.mainAuthStore)\n      this.mainAuthStore?.close?.()\"],[\"      await this.#snapshotCredentials()\n      await this.#sendBootReport(this.#socket, selfNumber)\",\"      await this.#snapshotCredentials()\n      await saveNow(this.mainAuthStore)\n      await this.#sendBootReport(this.#socket, selfNumber)\"]];for(const [f,t] of edits){const n=s.split(f).length-1;if(n!==1){console.error('[ssync] FAILED: anchor occurrences='+n+' for '+JSON.stringify(f));process.exit(1)}s=s.split(f).join(t)}fs.writeFileSync(p,s);console.log('[ssync] index.js patched: restore before auth store, auto-save after socket, save on pairing and shutdown')"
 
+# LID -> phone resolution: in groups WhatsApp delivers the sender as a @lid jid, so a phone number
+# in config.owners never matched and command mentions carried the long LID digits. Resolve the
+# sender and the command target from the group participants (then Baileys' lidMapping).
+# Fails loudly if an anchor is missing; safe to re-run.
+COPY owner.mjs /app/owner.mjs
+RUN node /app/owner.mjs
+
 RUN npm install --omit=dev --no-audit --no-fund
 
 ENV NODE_ENV=production
